@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Core Banking - Demo</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --line: #dfe3e8; --ink: #1b1f24; --muted: #6b7480;
+    --accent: #1e5eff; --ok: #12833b; --warn: #b26a00; --err: #c02626; --code: #f0f2f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c; --panel: #1b1f26; --line: #2c323b; --ink: #e6e9ee; --muted: #99a1ad;
+      --accent: #6c9bff; --ok: #4ec27a; --warn: #e0a33a; --err: #f0736b; --code: #10131a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    background: var(--panel); border-bottom: 1px solid var(--line);
+    padding: 12px 20px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+    position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  .chip {
+    font-size: 12px; padding: 3px 10px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted);
+  }
+  .chip.on { border-color: var(--ok); color: var(--ok); }
+  .chip.off { border-color: var(--err); color: var(--err); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 16px 20px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  section {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 14px;
+  }
+  section h2 { font-size: 13px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  label { font-size: 12px; color: var(--muted); min-width: 92px; }
+  input, select {
+    background: var(--bg); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 9px; font: inherit; font-size: 13px; min-width: 0;
+  }
+  input { flex: 1; }
+  button {
+    background: var(--accent); color: #fff; border: 0; border-radius: 6px;
+    padding: 7px 13px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+  button.danger { background: var(--err); }
+  .hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+  .state { font-size: 12px; color: var(--muted); }
+  .state b { color: var(--ink); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  #log { max-height: 78vh; overflow: auto; }
+  .entry { border-bottom: 1px solid var(--line); padding: 8px 0; }
+  .entry:last-child { border-bottom: 0; }
+  .entry .head { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+  .entry .path { font-family: ui-monospace, Consolas, monospace; }
+  .code {
+    background: var(--code); border-radius: 6px; padding: 8px 10px; margin-top: 6px;
+    font-family: ui-monospace, Consolas, monospace; font-size: 11.5px;
+    white-space: pre-wrap; word-break: break-all; max-height: 260px; overflow: auto;
+  }
+  .s2 { color: var(--ok); } .s4 { color: var(--warn); } .s5, .sx { color: var(--err); }
+  .badge { font-size: 11px; padding: 1px 7px; border-radius: 4px; background: var(--code); color: var(--muted); }
+
+  /* --- popup thong bao --- */
+  #errMask {
+    position: fixed; inset: 0; z-index: 100; padding: 20px;
+    background: rgba(0, 0, 0, .45);
+    display: none; align-items: center; justify-content: center;
+  }
+  #errMask.on { display: flex; }
+  #errBox {
+    width: 100%; max-width: 560px; max-height: 84vh; overflow: auto;
+    background: var(--panel); border: 1px solid var(--line);
+    border-top: 3px solid var(--err); border-radius: 10px;
+    padding: 16px 18px; box-shadow: 0 18px 50px rgba(0, 0, 0, .35);
+    animation: errPop .12s ease-out;
+  }
+  #errBox.warn { border-top-color: var(--warn); }
+  #errBox.ok { border-top-color: var(--ok); }
+  @keyframes errPop { from { transform: translateY(-8px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #errBox { animation: none; } }
+  .errTop { display: flex; align-items: flex-start; gap: 10px; }
+  .errTop h3 { margin: 0; font-size: 15px; color: var(--err); flex: 1; }
+  #errBox.warn .errTop h3 { color: var(--warn); }
+  #errBox.ok .errTop h3 { color: var(--ok); }
+  .errX {
+    background: transparent; color: var(--muted); border: 1px solid var(--line);
+    border-radius: 6px; padding: 1px 9px; font-size: 16px; line-height: 1.5;
+  }
+  .errWhere {
+    font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+    color: var(--muted); margin: 6px 0 0; word-break: break-all;
+  }
+  .errWhy { margin: 10px 0 0; font-size: 13.5px; }
+  .errCode {
+    display: inline-block; margin-top: 9px; padding: 2px 8px; border-radius: 4px;
+    background: var(--code); color: var(--muted);
+    font-family: ui-monospace, Consolas, monospace; font-size: 11.5px;
+  }
+  .errFields { margin: 10px 0 0; padding-left: 18px; font-size: 12.5px; }
+  .errFields li { margin-bottom: 3px; }
+  .errFields code { background: var(--code); padding: 1px 5px; border-radius: 3px; }
+  .errRaw { margin-top: 12px; }
+  .errRaw summary { font-size: 12px; color: var(--muted); cursor: pointer; }
+  .errActions { display: flex; gap: 8px; margin-top: 14px; align-items: center; }
+  .errActions .state { margin-left: auto; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Core Banking API - Demo</h1>
+  <label for="base" style="min-width:auto">Base URL</label>
+  <input id="base" style="flex:0 0 240px" placeholder="de trong = cung origin voi trang">
+  <span id="who" class="chip off">chua dang nhap</span>
+  <span id="ctx" class="state"></span>
+  <button class="ghost" onclick="resetAll()" style="margin-left:auto">Reset</button>
+</header>
+
+<main>
+  <div>
+
+    <section>
+      <h2>1. Xac thuc</h2>
+      <div class="row">
+        <label>Tai khoan</label>
+        <input id="u" placeholder="ten dang nhap">
+        <input id="p" type="password" placeholder="mat khau" style="flex:0 0 130px">
+        <button onclick="login()">Login</button>
+      </div>
+      <div class="row">
+        <button class="ghost" onclick="callWithoutToken()">Goi API khong token &rarr; 401</button>
+        <button class="ghost" onclick="doRefresh()">Refresh token</button>
+        <button class="ghost" onclick="replayOldRefresh()">Dung lai refresh cu &rarr; 401</button>
+        <button class="danger" onclick="logout()">Logout</button>
+      </div>
+      <div id="claims"></div>
+    </section>
+
+    <section>
+      <h2>2. Khach hang</h2>
+      <div class="row">
+        <label>Hang KH</label>
+        <select id="tier" style="flex:1"><option>-- bam Tai danh sach --</option></select>
+        <button class="ghost" onclick="loadTiers()">Tai danh sach</button>
+      </div>
+      <div class="row">
+        <label>Ho ten</label>
+        <input id="cname" placeholder="ho ten khach hang">
+      </div>
+      <div class="row">
+        <label>Email</label>
+        <input id="cemail" placeholder="a@bank.vn">
+        <button class="ghost" onclick="suggestEmail()">Sinh email moi</button>
+      </div>
+      <div class="row">
+        <label>So dien thoai</label>
+        <input id="cphone" placeholder="0 + 9-10 so">
+        <label style="min-width:auto">Dia chi</label>
+        <input id="clocation" placeholder="dia chi">
+      </div>
+      <div class="row">
+        <label>Lien ket user</label>
+        <input id="cuser" placeholder="username (de trong neu khong lien ket)">
+        <button onclick="createCustomer()">Tao khach hang</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Tai khoan</h2>
+      <div class="row">
+        <label>Han muc/GD</label>
+        <input id="limit" placeholder="han muc moi giao dich">
+        <label style="min-width:auto">So du dau</label>
+        <input id="opening" placeholder="tuy chon" style="flex:0 0 130px">
+      </div>
+      <div class="row">
+        <button onclick="openAccount('primary')">Mo tai khoan chinh</button>
+        <button class="ghost" onclick="openAccount('target')">Mo tai khoan nhan (de chuyen khoan)</button>
+        <button class="ghost" onclick="refreshAccount()">Xem so du</button>
+      </div>
+      <div class="row">
+        <button class="ghost" onclick="openOverLimit()">Mo TK vuot tran hang KH &rarr; 422</button>
+      </div>
+      <div id="accounts" class="state"></div>
+    </section>
+
+    <section>
+      <h2>4. Giao dich</h2>
+      <div class="row">
+        <label>So tien</label>
+        <input id="amount" placeholder="so tien">
+        <button onclick="tx('deposit')">Nap</button>
+        <button onclick="tx('withdraw')">Rut</button>
+        <button onclick="tx('transfer')">Chuyen</button>
+      </div>
+      <div class="row">
+        <button class="ghost" onclick="tx('withdraw', 999999999)">Rut qua so du &rarr; loi</button>
+        <button class="ghost" onclick="history()">Lich su giao dich</button>
+      </div>
+      <div id="txs"></div>
+    </section>
+
+    <section>
+      <h2>5. Chay song song (pessimistic lock)</h2>
+      <div class="row">
+        <label>So lenh</label>
+        <input id="nreq" placeholder="vd 20" style="flex:0 0 70px">
+        <label style="min-width:auto">Moi lenh</label>
+        <input id="pamount" placeholder="so tien moi lenh">
+        <button onclick="stress()">Ban dong thoi</button>
+      </div>
+      <p class="hint">Voi hang KH thuong, phi rut la 1.100 nen moi lenh tru dung 1.000.000. So du 10.000.000 &rarr; dung 10 lenh qua, phan con lai bi tu choi, so du ve 0 va khong bao gio am.</p>
+      <div id="stressOut" class="state"></div>
+    </section>
+
+    <section>
+      <h2>6. Phan quyen</h2>
+      <div class="row">
+        <label>User moi</label>
+        <input id="nu" placeholder="ten dang nhap moi">
+        <input id="np" type="password" placeholder="mat khau" style="flex:0 0 130px">
+        <button onclick="registerCustomer()">Dang ky CUSTOMER</button>
+      </div>
+      <div class="row">
+        <button class="ghost" onclick="switchTo('admin')">Dung token ADMIN</button>
+        <button class="ghost" onclick="switchTo('customer')">Dung token CUSTOMER</button>
+        <button class="ghost" onclick="probeForeignAccount()">CUSTOMER doc TK nguoi khac &rarr; 403</button>
+      </div>
+      <p class="hint">Kich ban: dang ky user &rarr; ADMIN tao khach hang lien ket userId do &rarr; mo tai khoan &rarr; doi sang token CUSTOMER de thu quyen.</p>
+    </section>
+
+    <section>
+      <h2>7. Phan trang</h2>
+      <div class="row">
+        <label>Endpoint</label>
+        <select id="pgTarget" style="flex:1" onchange="pgRenderFilters()">
+          <option value="transactions">POST /api/transactions/paging</option>
+          <option value="customers">POST /api/customers/paging</option>
+        </select>
+        <button onclick="pgSearch(0)">Tim</button>
+      </div>
+      <div class="row" id="pgFilters"></div>
+      <div class="row">
+        <label>page / size</label>
+        <input id="pgPage" placeholder="0" style="flex:0 0 70px">
+        <input id="pgSize" placeholder="5" style="flex:0 0 70px">
+        <label style="min-width:auto">sortBy</label>
+        <input id="pgSortBy">
+        <select id="pgDir" style="flex:0 0 90px">
+          <option value="desc">desc</option>
+          <option value="asc">asc</option>
+        </select>
+      </div>
+      <div class="row">
+        <button class="ghost" onclick="pgStep(-1)">&lsaquo; Truoc</button>
+        <button class="ghost" onclick="pgStep(1)">Sau &rsaquo;</button>
+      </div>
+      <div id="pgState" class="state"></div>
+      <div id="pgTable"></div>
+    </section>
+
+  </div>
+
+  <div>
+    <section style="margin-bottom:0">
+      <h2>Nhat ky goi API</h2>
+      <div id="log"></div>
+    </section>
+  </div>
+</main>
+
+<div id="errMask" onclick="if (event.target === this) closeError()">
+  <div id="errBox" role="alertdialog" aria-modal="true" aria-labelledby="errTitle">
+    <div class="errTop">
+      <h3 id="errTitle"></h3>
+      <button class="errX" onclick="closeError()" title="Dong (Esc)">&times;</button>
+    </div>
+    <p class="errWhere" id="errWhere"></p>
+    <p class="errWhy" id="errWhy"></p>
+    <div id="errExtra"></div>
+    <div class="errActions">
+      <button onclick="closeError()">Dong</button>
+      <button class="ghost" id="errSkipAll" onclick="closeAllErrors()">Bo qua tat ca</button>
+      <span class="state" id="errCount"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const money = n => (n === null || n === undefined) ? '-' : Number(n).toLocaleString('vi-VN');
+
+const state = {
+  tokens: {},
+  active: null,
+  prevRefresh: null,
+  customerId: null,
+  accounts: {},
+};
+
+const base = () => $('base').value.trim().replace(/\/+$/, '');
+const token = () => state.tokens[state.active]?.accessToken;
+
+
+async function api(method, path, body, opts = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  const bearer = opts.token === null ? null : (opts.token || token());
+  if (bearer) headers['Authorization'] = 'Bearer ' + bearer;
+
+  let res, json = null, netErr = null;
+  const started = performance.now();
+  try {
+    res = await fetch(base() + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    const text = await res.text();
+    json = text ? JSON.parse(text) : null;
+  } catch (e) {
+    netErr = e;
+  }
+  const ms = Math.round(performance.now() - started);
+  log(method, path, netErr ? null : res.status, json ?? String(netErr), ms, opts.note);
+
+  if (netErr) {
+    showPopup({
+      title: 'Mat ket noi',
+      where: `${method} ${path}`,
+      why: 'Khong goi duoc API. Kiem tra stack da chay chua (docker compose ps), Base URL o tren co dung khong.',
+      extra: `<span class="errCode">${escapeHtml(String(netErr))}</span>`,
+    });
+    throw netErr;
+  }
+  // opts.quiet = true neu cho nao khong muon bat popup (hien chua dung).
+  if (!res.ok && !opts.quiet) popupFromResponse(method, path, res.status, json, opts.note);
+
+  return { status: res.status, ok: res.ok, body: json, data: json?.data };
+}
+
+function log(method, path, status, payload, ms, note) {
+  const cls = status === null ? 'sx' : 's' + String(status)[0];
+  const el = document.createElement('div');
+  el.className = 'entry';
+  el.innerHTML =
+    `<div class="head"><span class="badge">${method}</span>` +
+    `<span class="path">${path}</span>` +
+    `<b class="${cls}">${status ?? 'NETWORK ERROR'}</b>` +
+    `<span class="state">${ms}ms</span>` +
+    (note ? `<span class="state">${note}</span>` : '') + `</div>` +
+    `<div class="code">${escapeHtml(typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2))}</div>`;
+  $('log').prepend(el);
+}
+
+const escapeHtml = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+
+/* ---------- popup thong bao ---------------------------------------------
+   Moi loi deu bat popup ngay: loi 4xx/5xx tu API, mat ket noi, va thieu input
+   phia client. Nhieu loi lien tiep thi xep hang - dong cai nay hien cai ke,
+   khong de mat thong bao nao. Nhat ky ben phai van ghi day du nhu cu. */
+
+const ERR_TEXT = {
+  // account-service
+  account_insufficient_balance: 'So du khong du. Luu y so du phai phu duoc ca so tien LAN phi.',
+  account_transaction_limit_exceeded: 'So tien vuot han muc moi giao dich cua tai khoan.',
+  account_limit_exceeds_customer_type: 'Han muc xin cap vuot tran cua hang khach hang. He thong TU CHOI chu khong tu cat xuong.',
+  account_not_active: 'Tai khoan khong o trang thai ACTIVE nen khong giao dich duoc.',
+  account_not_found: 'Khong tim thay tai khoan.',
+  target_account_not_found: 'Khong tim thay tai khoan nhan (sai so tai khoan).',
+  transfer_same_account: 'Khong the chuyen tien cho chinh tai khoan nguon.',
+  account_access_denied: 'Token hien tai khong so huu tai khoan nay.',
+  account_customer_not_found: 'Khong tim thay khach hang. Mo tai khoan la fail-hard nen customer-service chet la loi luon.',
+  account_customer_type_not_found: 'Khong tim thay hang khach hang.',
+  amount_must_be_positive: 'So tien phai lon hon 0.',
+  invalid_status_transition: 'Tai khoan da CLOSED thi khong doi trang thai duoc nua.',
+  // auth-service
+  auth_invalid: 'Sai ten dang nhap hoac mat khau. User seed san la admin / admin.',
+  auth_username_exists: 'Ten dang nhap da ton tai.',
+  auth_user_disabled: 'Tai khoan dang bi vo hieu hoa.',
+  auth_user_not_found: 'Khong tim thay user.',
+  auth_invalid_refresh_token: 'Refresh token khong hop le, het han, hoac da bi thu hoi (logout / rotation).',
+  auth_invalid_access_token: 'Access token khong hop le.',
+  auth_token_not_revocable: 'Token nay khong thu hoi duoc (thieu claim jti).',
+  auth_revoke_failed: 'Khong ghi duoc vao denylist tren Redis.',
+  // customer-service
+  customer_not_found: 'Khong tim thay khach hang.',
+  customer_email_exists: 'Email da duoc dung roi. Bam "Sinh email moi".',
+  customer_type_not_found: 'Khong tim thay hang khach hang.',
+  customer_user_not_found: 'Khong tim thay user de lien ket. Dang ky user do o muc 6 truoc da.',
+  auth_service_unavailable: 'Khong goi duoc auth-service.',
+  // common-core
+  unauthorized: 'Chua xac thuc: thieu token, token sai/het han, hoac token da bi thu hoi (denylist tren Redis).',
+  access_denied: 'Khong du quyen. Endpoint nay can ADMIN, hoac tai khoan do khong phai cua ban.',
+  validation_failed: 'Du lieu gui len khong hop le.',
+  bad_request: 'Request khong doc duoc (sai kieu du lieu hoac JSON hong).',
+  resource_not_found: 'Khong tim thay du lieu.',
+  data_conflict: 'Du lieu bi trung (vi pham rang buoc unique).',
+  concurrent_update: 'Ban ghi vua bi nguoi khac sua (optimistic lock).',
+  internal_error: 'Loi khong mong doi phia server - xem log cua service.',
+};
+
+const errQueue = [];
+
+function showPopup(e) {
+  errQueue.push(e);
+  // Neu dang hien mot thong bao khac thi KHONG doi noi dung duoi tay nguoi dung,
+  // chi cap nhat bo dem; loi moi se hien khi bam Dong.
+  if (errQueue.length === 1) renderPopup();
+  else renderQueueMeta();
+}
+
+function renderQueueMeta() {
+  const rest = errQueue.length - 1;
+  $('errCount').textContent = rest ? `con ${rest} thong bao nua` : '';
+  $('errSkipAll').style.display = rest ? '' : 'none';
+}
+
+function renderPopup() {
+  const e = errQueue[0];
+  if (!e) return;
+  $('errBox').className = e.kind || '';
+  $('errTitle').textContent = e.title;
+  $('errWhere').textContent = e.where || '';
+  $('errWhere').style.display = e.where ? '' : 'none';
+  $('errWhy').textContent = e.why || '';
+  $('errExtra').innerHTML = e.extra || '';
+  renderQueueMeta();
+  $('errMask').classList.add('on');
+}
+
+function closeError() {
+  errQueue.shift();
+  if (errQueue.length) renderPopup();
+  else $('errMask').classList.remove('on');
+}
+
+function closeAllErrors() {
+  errQueue.length = 0;
+  $('errMask').classList.remove('on');
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && errQueue.length) closeError(); });
+
+/** Dung khuon ApiResponse cua backend: {status, success, message, fields}. */
+function popupFromResponse(method, path, status, json, note) {
+  const code = json?.message;
+  const fields = json?.fields ?? [];
+  let extra = code ? `<span class="errCode">${escapeHtml(code)}</span>` : '';
+
+  if (fields.length) {
+    extra += '<ul class="errFields">' + fields.map(f =>
+      `<li><code>${escapeHtml(f.field)}</code>: ${escapeHtml(f.message ?? '')}` +
+      (f.rejectedValue === null || f.rejectedValue === undefined
+        ? '' : ` (nhan duoc <code>${escapeHtml(f.rejectedValue)}</code>)`) + '</li>').join('') + '</ul>';
+  }
+  if (json) {
+    extra += '<details class="errRaw"><summary>JSON goc</summary>' +
+             `<div class="code">${escapeHtml(JSON.stringify(json, null, 2))}</div></details>`;
+  }
+
+  showPopup({
+    title: 'Loi ' + status,
+    where: `${method} ${path}` + (note ? '  -  ' + note : ''),
+    why: ERR_TEXT[code] || (code ? 'Ma loi: ' + code : 'Server tra ve loi khong kem noi dung.'),
+    extra,
+  });
+}
+
+/** Thieu input phia client - chan truoc khi goi API. */
+function warn(msg) {
+  showPopup({ kind: 'warn', title: 'Thieu thong tin', why: msg });
+}
+
+/** Bao thanh cong. */
+function info(title, msg) {
+  showPopup({ kind: 'ok', title, why: msg });
+}
+
+
+async function login() {
+  if (!$('u').value || !$('p').value) return warn('Nhap ten dang nhap va mat khau. User seed san: admin / admin.');
+  const r = await api('POST', '/api/auth/login', { username: $('u').value, password: $('p').value }, { token: null });
+  if (!r.ok) return;
+  const role = r.data.role === 'ADMIN' ? 'admin' : 'customer';
+  state.tokens[role] = r.data;
+  switchTo(role);
+}
+
+async function registerCustomer() {
+  if (!$('nu').value || !$('np').value) return warn('Nhap ten dang nhap va mat khau cho user moi (mat khau toi thieu 6 ky tu).');
+  const r = await api('POST', '/api/auth/register', { username: $('nu').value, password: $('np').value }, { token: null });
+  if (!r.ok) return;
+  state.tokens.customer = r.data;
+  $('cuser').value = $('nu').value.trim();
+  info('Dang ky xong: ' + $('nu').value.trim(),
+       'Buoc tiep: dung token ADMIN tao khach hang (muc 2, o "Lien ket user" da dien san) roi mo tai khoan (muc 3).');
+}
+
+async function doRefresh() {
+  const t = state.tokens[state.active];
+  if (!t) return warn('Chua dang nhap. Dang nhap o muc 1 truoc.');
+  state.prevRefresh = t.refreshToken;
+  const r = await api('POST', '/api/auth/refresh', { refreshToken: t.refreshToken }, { token: null });
+  if (!r.ok) return;
+  state.tokens[state.active] = r.data;
+  paint();
+}
+
+async function replayOldRefresh() {
+  if (!state.prevRefresh) return warn('Bam "Refresh token" truoc da, roi moi thu dung lai token cu.');
+  await api('POST', '/api/auth/refresh', { refreshToken: state.prevRefresh },
+            { token: null, note: 'refresh token cu da bi xoay' });
+}
+
+async function logout() {
+  const t = state.tokens[state.active];
+  if (!t) return warn('Chua dang nhap. Dang nhap o muc 1 truoc.');
+  await api('POST', '/api/auth/logout', { refreshToken: t.refreshToken });
+  await api('GET', '/api/accounts/' + (state.accounts.primary?.id ?? 1), null, { note: 'goi lai bang token vua logout' });
+  delete state.tokens[state.active];
+  state.active = null;
+  paint();
+}
+
+function callWithoutToken() {
+  return api('GET', '/api/accounts/' + (state.accounts.primary?.id ?? 1), null, { token: null });
+}
+
+function switchTo(role) {
+  if (!state.tokens[role]) return warn('Chua co token cua ' + role +
+      (role === 'customer' ? '. Dang ky user CUSTOMER o muc 6 truoc.' : '. Dang nhap admin o muc 1 truoc.'));
+  state.active = role;
+  paint();
+}
+
+function decode(jwt) {
+  try {
+    return JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+  } catch { return null; }
+}
+
+
+async function loadTiers() {
+  const r = await api('GET', '/api/customer-types');
+  if (!r.ok) return;
+  $('tier').innerHTML = r.data
+    .map(t => `<option value="${t.id}">${t.code} - tran ${money(t.maxTransactionLimit)}</option>`).join('');
+}
+
+function suggestEmail() {
+  $('cemail').value = 'demo' + Date.now() + '@bank.vn';
+}
+
+async function createCustomer() {
+  const typeId = $('tier').value;
+  if (!typeId || isNaN(Number(typeId))) return warn('Bam "Tai danh sach" de chon hang khach hang truoc.');
+  if (!$('cemail').value) return warn('Nhap email, hoac bam "Sinh email moi".');
+  const body = {
+    fullName: $('cname').value,
+    email: $('cemail').value.trim(),
+    phone: $('cphone').value.trim(),
+    location: $('clocation').value.trim(),
+    customerTypeId: Number(typeId),
+  };
+  if ($('cuser').value) body.user = { username: $('cuser').value.trim() };
+  const r = await api('POST', '/api/customers', body);
+  if (!r.ok) return;
+  state.customerId = r.data.id;
+  paint();
+}
+
+
+async function openAccount(slot) {
+  if (!state.customerId) return warn('Tao khach hang o muc 2 truoc.');
+  if (!$('limit').value) return warn('Nhap han muc moi giao dich.');
+  const r = await api('POST', '/api/accounts', {
+    customerId: state.customerId,
+    transactionLimit: Number($('limit').value),
+    initialDeposit: Number($('opening').value),
+  }, { note: slot });
+  if (!r.ok) return;
+  state.accounts[slot] = r.data;
+  paint();
+}
+
+async function openOverLimit() {
+  if (!state.customerId) return warn('Tao khach hang o muc 2 truoc.');
+  const ceiling = Number($('tier').selectedOptions[0]?.text.replace(/\D/g, '') || 0);
+  await api('POST', '/api/accounts', {
+    customerId: state.customerId,
+    transactionLimit: ceiling ? ceiling + 1 : 999999999999,
+    initialDeposit: 0,
+  }, { note: 'han muc vuot tran hang KH' });
+}
+
+async function refreshAccount() {
+  for (const slot of Object.keys(state.accounts)) {
+    const r = await api('GET', '/api/accounts/' + state.accounts[slot].id, null, { note: slot });
+    if (r.ok) state.accounts[slot] = r.data;
+  }
+  paint();
+}
+
+async function probeForeignAccount() {
+  const id = state.accounts.target?.id ?? state.accounts.primary?.id;
+  if (!id) return warn('Mo tai khoan o muc 3 truoc.');
+  await api('GET', '/api/accounts/' + id, null, { note: 'dang dung token ' + state.active });
+}
+
+
+async function tx(kind, forceAmount) {
+  const acc = state.accounts.primary;
+  if (!acc) return warn('Mo tai khoan chinh o muc 3 truoc.');
+  if (forceAmount === undefined && !$('amount').value) return warn('Nhap so tien.');
+  const amount = forceAmount ?? Number($('amount').value);
+  const body = { amount, location: 'DEMO-ATM', description: 'demo ' + kind };
+  if (kind === 'transfer') {
+    if (!state.accounts.target) return warn('Bam "Mo tai khoan nhan" o muc 3 truoc khi chuyen khoan.');
+    body.targetAccountNumber = state.accounts.target.accountNumber;
+  }
+  const r = await api('POST', `/api/transactions/${acc.id}/${kind}`, body);
+  if (r.ok) await refreshAccount();
+}
+
+async function history() {
+  const acc = state.accounts.primary;
+  if (!acc) return warn('Mo tai khoan o muc 3 truoc.');
+  const r = await api('POST', '/api/transactions/paging', { accountId: acc.id, page: 0, size: 20 });
+  if (!r.ok) return;
+  const rows = r.data.content.map(t => `<tr>
+      <td>${new Date(t.transactionTime).toLocaleTimeString('vi-VN')}</td>
+      <td>${t.type}</td><td>${t.direction}</td>
+      <td class="num">${money(t.amount)}</td>
+      <td class="num">${money(t.fee)}</td>
+      <td class="num">${money(t.balanceAfter)}</td>
+      <td>${t.description ?? ''}</td></tr>`).join('');
+  $('txs').innerHTML = `<table><tr><th>Gio</th><th>Loai</th><th>Chieu</th><th>So tien</th>
+      <th>Phi</th><th>So du sau</th><th>Ghi chu</th></tr>${rows}</table>
+      <p class="hint">Tong ${r.data.totalElements} giao dich.</p>`;
+}
+
+
+async function stress() {
+  const acc = state.accounts.primary;
+  if (!acc) return warn('Mo tai khoan chinh o muc 3 truoc.');
+  if (!$('nreq').value || !$('pamount').value) return warn('Nhap so lenh va so tien moi lenh.');
+  const n = Number($('nreq').value), amount = Number($('pamount').value);
+  const before = (await api('GET', '/api/accounts/' + acc.id, null, { note: 'so du truoc' })).data.balance;
+
+  const body = { amount, location: 'STRESS', description: 'parallel' };
+  const started = performance.now();
+  const results = await Promise.all(Array.from({ length: n }, () =>
+    fetch(`${base()}/api/transactions/${acc.id}/withdraw`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token() },
+      body: JSON.stringify(body),
+    }).then(res => res.status)));
+  const ms = Math.round(performance.now() - started);
+
+  const after = (await api('GET', '/api/accounts/' + acc.id, null, { note: 'so du sau' })).data.balance;
+  const ok = results.filter(s => s === 200).length;
+  const spent = Number(before) - Number(after);
+  const perTx = ok ? spent / ok : 0;
+
+  log('POST x' + n, `/api/transactions/${acc.id}/withdraw`, 200,
+      { thanh_cong: ok, bi_tu_choi: n - ok, cac_ma_tra_ve: tally(results) }, ms, 'chay song song');
+
+  $('stressOut').innerHTML =
+    `<b>${ok}</b>/${n} lenh thanh cong, <b>${n - ok}</b> bi tu choi &middot; ` +
+    `so du <b>${money(before)}</b> &rarr; <b>${money(after)}</b> &middot; ` +
+    `moi lenh tru <b>${money(perTx)}</b> (goc + phi)<br>` +
+    (Number(after) >= 0
+      ? `<span style="color:var(--ok)">So du khong am. ${ok} x ${money(perTx)} = ${money(spent)}, khop dung so tien da tru.</span>`
+      : `<span style="color:var(--err)">So du am - lock khong lam viec.</span>`);
+}
+
+const tally = arr => arr.reduce((m, s) => (m[s] = (m[s] || 0) + 1, m), {});
+
+const PG = {
+  transactions: {
+    path: '/api/transactions/paging',
+    sortHint: 'transactionTime, amount, balanceAfter, id',
+    filters: [['accountId', 'accountId', true], ['type', 'DEPOSIT / WITHDRAW / TRANSFER', false],
+              ['minAmount', 'minAmount', true], ['maxAmount', 'maxAmount', true]],
+  },
+  customers: {
+    path: '/api/customers/paging',
+    sortHint: 'fullName, email, createdDate, customerTypeId, id',
+    filters: [['fullName', 'fullName', false], ['email', 'email', false], ['phone', 'phone', false],
+              ['location', 'location', false], ['customerTypeId', 'customerTypeId', true]],
+  },
+};
+
+let pgLast = { page: 0, totalPages: 0 };
+
+function pgRenderFilters() {
+  const cfg = PG[$('pgTarget').value];
+  $('pgFilters').innerHTML = cfg.filters
+    .map(([id, ph]) => `<input id="pg_${id}" placeholder="${ph}">`).join('');
+  $('pgSortBy').placeholder = 'vd ' + cfg.sortHint;
+  $('pgState').innerHTML = '';
+  $('pgTable').innerHTML = '';
+}
+
+async function pgSearch(page) {
+  const cfg = PG[$('pgTarget').value];
+  const body = {};
+  for (const [id, , numeric] of cfg.filters) {
+    const raw = $('pg_' + id)?.value.trim();
+    if (raw) body[id] = numeric ? Number(raw) : raw;
+  }
+  body.page = page ?? Number($('pgPage').value || 0);
+  body.size = Number($('pgSize').value || 5);
+  body.sortDirection = $('pgDir').value;
+  if ($('pgSortBy').value.trim()) body.sortBy = $('pgSortBy').value.trim();
+
+  $('pgPage').value = body.page;
+  const r = await api('POST', cfg.path, body);
+  if (r.ok) pgRender(r.data);
+}
+
+function pgStep(delta) {
+  const next = pgLast.page + delta;
+  if (next < 0 || (pgLast.totalPages && next >= pgLast.totalPages)) return;
+  pgSearch(next);
+}
+
+function pgInjection() {
+  $('pgSortBy').value = 'id; DROP TABLE customer';
+  pgSearch(0);
+}
+
+function pgRender(p) {
+  pgLast = { page: p.number, totalPages: p.totalPages };
+  const orders = Array.isArray(p.sort) ? p.sort : (p.sort?.orders ?? []);
+  const sortText = orders.length
+    ? orders.map(o => `${o.property} ${o.direction}`).join(', ')
+    : 'khong sort';
+
+  $('pgState').innerHTML =
+    `Trang <b>${p.number + 1}</b>/<b>${p.totalPages}</b> &middot; ` +
+    `<b>${p.totalElements}</b> ban ghi &middot; size ${p.size} &middot; ` +
+    `DB sort theo <b>${sortText}</b>` +
+    (p.first ? ' &middot; trang dau' : '') + (p.last ? ' &middot; trang cuoi' : '');
+
+  if (!p.content.length) {
+    $('pgTable').innerHTML = '<p class="hint">Khong co ban ghi nao.</p>';
+    return;
+  }
+  const cols = Object.keys(p.content[0]);
+  const head = cols.map(c => `<th>${c}</th>`).join('');
+  const rows = p.content.map(row =>
+    '<tr>' + cols.map(c => `<td${typeof row[c] === 'number' ? ' class="num"' : ''}>${pgCell(row[c])}</td>`).join('') + '</tr>').join('');
+  $('pgTable').innerHTML = `<table><tr>${head}</tr>${rows}</table>`;
+}
+
+function pgCell(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') return money(value);
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value)) {
+    return new Date(value).toLocaleString('vi-VN');
+  }
+  return escapeHtml(value);
+}
+
+function paint() {
+  const t = state.tokens[state.active];
+  $('who').className = 'chip ' + (t ? 'on' : 'off');
+  $('who').textContent = t ? `${t.username} (${t.role})` : 'chua dang nhap';
+  $('ctx').innerHTML = state.customerId ? `customerId <b>${state.customerId}</b>` : '';
+
+  $('claims').innerHTML = t
+    ? `<p class="hint">Noi dung access token (base64 decode phia client):</p>
+       <div class="code">${escapeHtml(JSON.stringify(decode(t.accessToken), null, 2))}</div>`
+    : '';
+
+  $('accounts').innerHTML = Object.entries(state.accounts).map(([slot, a]) =>
+    `${slot === 'primary' ? 'TK chinh' : 'TK nhan'}: <b>${a.accountNumber}</b> (id ${a.id}) &middot;
+     so du <b>${money(a.balance)}</b> &middot; han muc ${money(a.transactionLimit)} &middot; ${a.status}`).join('<br>');
+}
+
+function resetAll() {
+  state.tokens = {}; state.active = null; state.prevRefresh = null;
+  state.customerId = null; state.accounts = {};
+  $('log').innerHTML = ''; $('txs').innerHTML = ''; $('stressOut').innerHTML = '';
+  $('pgState').innerHTML = ''; $('pgTable').innerHTML = '';
+  pgLast = { page: 0, totalPages: 0 };
+  closeAllErrors();
+  paint();
+}
+
+pgRenderFilters();
+paint();
+</script>
+</body>
+</html>

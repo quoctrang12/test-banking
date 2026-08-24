@@ -1,0 +1,76 @@
+server:
+  port: 8081
+
+spring:
+  threads:
+    virtual:
+      enabled: true
+  application:
+    name: auth-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/auth_db}
+    username: ${DB_USER:bank}
+    password: ${DB_PASSWORD:bank}
+    hikari:
+      minimum-idle: 2
+      maximum-pool-size: ${DB_POOL_MAX:10}
+      connection-timeout: 20000
+      idle-timeout: 30000
+      max-lifetime: 180000
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+      connect-timeout: 2s
+
+app:
+  security:
+    public-paths:
+      - /api/auth/**
+  jwt:
+    secret: ${JWT_SECRET:7f3c9a2e6d81b4f0c5a7e9321d6f8b4c0e2a9d7f5c3b1e8a6d4f2c9b7e5a3}
+    access-ttl-minutes: 60
+    refresh-ttl-days: 7
+    denylist:
+      enabled: ${JWT_DENYLIST_ENABLED:true}
+      fail-open: ${JWT_DENYLIST_FAIL_OPEN:false}
+
+eureka:
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 5
+    lease-expiration-duration-in-seconds: 15
+  client:
+    registry-fetch-interval-seconds: 5
+    healthcheck:
+      enabled: true
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
